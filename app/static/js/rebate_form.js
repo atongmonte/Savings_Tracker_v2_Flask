@@ -60,6 +60,7 @@ function populateWaveCategorySelect(selectId, categories) {
     if (!select) return;
 
     const waveCategories = (categories || []).filter(isWaveCategory);
+    waveCategories.push('Other');
     const pendingValue = select.dataset.pendingValue || select.value || '';
 
     select.innerHTML = '';
