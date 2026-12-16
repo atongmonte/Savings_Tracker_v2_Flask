@@ -21,6 +21,26 @@
             <p class="text-muted mb-4">Use this form to track a new Rebate initiative</p>
             
             <form id="rebateForm" method="POST" novalidate>
+                {% if linked_prerebates %}
+                <div class="alert alert-info">Linked prerebates:
+                    {% for link in linked_prerebates %}
+                    <a class="me-2" href="{{ url_for('pre_rebates.registration', id=link.pre_rebate_line_id) }}">{{ link.pre_rebate_line_id }}</a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% if source_line %}
+                <div class="alert alert-info">Creating a rebate for
+                    <a href="{{ url_for('pre_rebates.registration', id=source_line.id) }}">{{ source_line.id }}</a>.
+                    Review the filled details and complete the payment information. Saving will link the rebate to this prerebate.
+                </div>
+                <input type="hidden" name="pre_rebate_line_id" value="{{ source_line.id }}">
+                <input type="hidden" name="pre_rebate_csrf" value="{{ pre_rebate_csrf }}">
+                {% if record_receipt %}
+                <input type="hidden" name="record_receipt" value="1">
+                <p class="text-muted">Saving this realized rebate records its actual amount and payment date on the prerebate period and marks it Received. Complete the payment details before saving.</p>
+                {% endif %}
+                <script id="preRebatePrefill" type="application/json">{{ prefill|tojson }}</script>
+                {% endif %}
                 <!-- Rebate Information -->
                 <div class="form-section">
                     <h5 class="section-title"><i class="fas fa-file-invoice-dollar"></i> Rebate Information</h5>

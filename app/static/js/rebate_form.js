@@ -6,6 +6,10 @@ let stagedNewFiles = [];
 const ALLOWED_UPLOAD_EXTENSIONS = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'png', 'jpg', 'jpeg', 'gif', 'zip']);
 const ACCEPTED_UPLOAD_FORMATS = 'Accepted formats: PDF, Word, Excel, PowerPoint, Images, ZIP (Max 500MB total).';
 
+function rebateReturnUrl() {
+    return document.querySelector('[name="record_receipt"]') ? '/pre-rebates' : '/dashboard';
+}
+
 document.addEventListener('DOMContentLoaded', async function() {
     const allCategories = await loadContractCategorySelect('contractCategory');
     populateContractCategorySelect('contractCategory', allCategories);
@@ -18,6 +22,15 @@ document.addEventListener('DOMContentLoaded', async function() {
     });
     initializeForm();
     setupEventListeners();
+    const prefillNode = document.getElementById('preRebatePrefill');
+    if (prefillNode) {
+        const prefill = JSON.parse(prefillNode.textContent);
+        Object.entries(prefill).forEach(([id, value]) => {
+            const field = document.getElementById(id);
+            if (field) field.value = value;
+        });
+        document.getElementById('rebateAmount').dispatchEvent(new Event('input', { bubbles: true }));
+    }
     checkEditMode();
 });
 
@@ -512,6 +525,9 @@ function handleSubmit(e) {
         || (isWaveCategory(rawContractCategory) ? rawContractCategory : '');
 
     const requestData = {
+        pre_rebate_line_id: formData.get('pre_rebate_line_id'),
+        pre_rebate_csrf: formData.get('pre_rebate_csrf'),
+        record_receipt: formData.get('record_receipt') === '1',
         initiative_type: 'Rebate',
         wave_id: formData.get('wave_id'),
         contract_category: normalizedContractCategory,
@@ -548,7 +564,7 @@ function handleSubmit(e) {
             } else {
                 showAlert('Rebate initiative created successfully!', 'success');
                 setTimeout(() => {
-                    window.location.href = '/dashboard';
+                    window.location.href = rebateReturnUrl();
                 }, 2000);
             }
         } else {
@@ -582,6 +598,9 @@ function saveDraft() {
         || (isWaveCategory(rawContractCategory) ? rawContractCategory : '');
 
     const jsonData = {
+        pre_rebate_line_id: formData.get('pre_rebate_line_id'),
+        pre_rebate_csrf: formData.get('pre_rebate_csrf'),
+        record_receipt: formData.get('record_receipt') === '1',
         initiative_type: 'Rebate',
         wave_id: formData.get('wave_id'),
         contract_category: normalizedContractCategory,
@@ -632,7 +651,7 @@ function saveDraft() {
         if (data.initiative) {
             showAlert('Draft saved successfully!', 'success');
             setTimeout(() => {
-                window.location.href = '/dashboard';
+                window.location.href = rebateReturnUrl();
             }, 2000);
         } else {
             showAlert(data.error || 'Error saving draft', 'danger');
@@ -665,14 +684,14 @@ function uploadFiles(initiativeId, files) {
     .then(data => {
         showAlert('Initiative and files uploaded successfully!', 'success');
         setTimeout(() => {
-            window.location.href = '/dashboard';
+            window.location.href = rebateReturnUrl();
         }, 2000);
     })
     .catch(error => {
         console.error('Error uploading files:', error);
         showAlert(`Initiative saved, but file upload failed: ${error.message}`, 'warning');
         setTimeout(() => {
-            window.location.href = '/dashboard';
+            window.location.href = rebateReturnUrl();
         }, 2000);
     });
 }

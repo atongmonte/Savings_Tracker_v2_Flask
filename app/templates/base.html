@@ -461,6 +461,16 @@
                             </li>
                         </ul>
                     </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle{% if request.blueprint == 'pre_rebates' %} active{% endif %}" href="#" id="preRebateDropdown" role="button"
+                           data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fas fa-clipboard-list me-1"></i>Pre-Rebate
+                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="preRebateDropdown">
+                            <li><a class="dropdown-item" href="{{ url_for('pre_rebates.dashboard') }}"><i class="fas fa-table-columns me-2"></i>Dashboard</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('pre_rebates.registration') }}"><i class="fas fa-plus me-2"></i>New Registration</a></li>
+                        </ul>
+                    </li>
                     {% endif %}
                     {% if template_can_access_rebate_extraction %}
                     <li class="nav-item">

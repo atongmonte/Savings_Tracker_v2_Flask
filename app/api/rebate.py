@@ -3,10 +3,11 @@ Rebate API endpoints.
 """
 from flask import jsonify, request, g
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from app.utils.timezone import now_eastern
 from app import db
 from app.api import rebate_bp
-from app.models import Initiative, Rebate, FacilityAllocation, Facility, AuditLog, User, UserRole
+from app.models import Initiative, Rebate, FacilityAllocation, Facility, AuditLog, User, UserRole, PreRebateRebateLink
 from app.utils.decorators import login_required, permission_required
 from app.utils.validators import validate_facility_allocations, validate_rebate_duplicate, validate_positive_amount
 from app.utils.email import send_initiative_created_notification
@@ -51,6 +52,25 @@ def create_rebate():
     
     if not data:
         return jsonify({'error': 'No data provided'}), 400
+
+    source_line = None
+    record_receipt = data.get('record_receipt') is True
+    if record_receipt and not data.get('pre_rebate_line_id'):
+        return jsonify({'error': 'A prerebate period is required to record receipt.'}), 400
+    if data.get('pre_rebate_line_id'):
+        from app.utils.pre_rebate_links import accessible_line, validate_link_csrf
+        validate_link_csrf(data.get('pre_rebate_csrf'))
+        source_line = accessible_line(data['pre_rebate_line_id'], user, lock=record_receipt)
+    if record_receipt:
+        if source_line.calculated_fields()['rebate_status'] not in ('Awaiting Receipt', 'Overdue'):
+            return jsonify({'error': 'This period is no longer awaiting receipt or overdue. Refresh the dashboard.'}), 409
+        try:
+            receipt_date = datetime.strptime(data.get('transaction_date') or '', '%Y-%m-%d').date()
+            receipt_amount = Decimal(str(data.get('rebate_amount')))
+            if not receipt_amount.is_finite() or receipt_amount <= 0 or receipt_amount >= Decimal('10000000000000000') or receipt_amount != receipt_amount.quantize(Decimal('0.01')):
+                raise ValueError
+        except (ValueError, TypeError, InvalidOperation):
+            return jsonify({'error': 'Enter an actual payment date and a positive receipt amount with up to two decimal places.'}), 400
     
     # Validate required fields
     required_fields = ['rebate_type', 'contract_number', 'vendor_name', 'transaction_number', 'rebate_amount']
@@ -112,6 +132,17 @@ def create_rebate():
             rebate_amount=data.get('rebate_amount')
         )
         db.session.add(rebate)
+        if source_line is not None:
+            db.session.flush()
+            db.session.add(PreRebateRebateLink(
+                pre_rebate_line_id=source_line.id, rebate_id=rebate.id,
+                match_source='app_create', created_by_id=user.id,
+                source_reference='dashboard_receipt' if record_receipt else None,
+            ))
+            if record_receipt:
+                source_line.date_of_rebate_receipt = receipt_date
+                source_line.rebate_value_received = receipt_amount
+                source_line.qualification_decision = 'Received'
         
         # Create facility allocations
         facility_lookup = {f.code: f.id for f in Facility.query.filter_by(is_active=True).all()}
@@ -197,6 +228,19 @@ def update_rebate(initiative_id):
     rebate = initiative.rebate
     if not rebate:
         return jsonify({'error': 'Rebate details not found'}), 404
+
+    receipt_links = PreRebateRebateLink.query.filter_by(
+        rebate_id=rebate.id, match_source='app_create', source_reference='dashboard_receipt'
+    ).all()
+    if receipt_links:
+        try:
+            value = data.get('transaction_date', rebate.rebate_check_date.isoformat() if rebate.rebate_check_date else '')
+            actual_date = datetime.strptime(value or '', '%Y-%m-%d').date()
+            actual_amount = Decimal(str(data.get('rebate_amount', rebate.rebate_amount)))
+            if not actual_amount.is_finite() or actual_amount <= 0 or actual_amount >= Decimal('10000000000000000') or actual_amount != actual_amount.quantize(Decimal('0.01')):
+                raise ValueError
+        except (ValueError, TypeError, InvalidOperation):
+            return jsonify({'error': 'A realized rebate requires an actual payment date and a positive amount with up to two decimal places.'}), 400
     
     # Store old values for audit
     old_values = rebate.to_dict()
@@ -303,6 +347,12 @@ def update_rebate(initiative_id):
         audit.set_old_values(old_values)
         audit.set_new_values(rebate.to_dict())
         db.session.add(audit)
+
+        # Only a receipt created for this specific period is synchronized.
+        # Workbook/manual associations may share a payment across many periods.
+        for link in receipt_links:
+            link.pre_rebate_line.date_of_rebate_receipt = actual_date
+            link.pre_rebate_line.rebate_value_received = actual_amount
         
         db.session.commit()
 

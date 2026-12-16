@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Rebate receipt — {{ record.id }}{% endblock %}
+{% block content %}
+<div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2>Rebate receipt — {{ record.id }}</h2>
+        <a class="btn btn-outline-secondary" href="{{ url_for('pre_rebates.dashboard') }}">Back to prerebate dashboard</a>
+    </div>
+    <div class="alert alert-info">This view is read-only. To request or make changes, go to the rebate page. Existing approval and edit permissions still apply.</div>
+    <div class="card mb-3"><div class="card-body">
+        <h5>{{ record.vendor }} — {{ record.rebate_name }}</h5>
+        <dl class="row mb-0">
+            <dt class="col-sm-4">Contract</dt><dd class="col-sm-8">{{ record.contract_id or 'Not recorded' }}</dd>
+            <dt class="col-sm-4">Tracking period</dt><dd class="col-sm-8">{{ record.tracking_period_start_date or 'Not recorded' }} – {{ record.tracking_period_end_date or 'Not recorded' }}</dd>
+            <dt class="col-sm-4">Recorded receipt date</dt><dd class="col-sm-8">{{ record.date_of_rebate_receipt or 'Not recorded' }}</dd>
+            <dt class="col-sm-4">Recorded value received</dt><dd class="col-sm-8">{{ '${:,.2f}'.format(record.rebate_value_received) if record.rebate_value_received is not none else 'Not recorded' }}</dd>
+            <dt class="col-sm-4">Notes</dt><dd class="col-sm-8" style="white-space: pre-wrap">{{ record.notes_about_the_rebate or 'None' }}</dd>
+        </dl>
+    </div></div>
+    {% for link in links %}{% set rebate = link.rebate %}{% set initiative = rebate.initiative %}
+    <div class="card mb-3"><div class="card-body">
+        <h5>Savings Tracker {{ initiative.id }} <span class="badge bg-secondary">{{ initiative.status }}</span></h5>
+        <dl class="row">
+            {% for label, value in [('Vendor', rebate.vendor_name), ('Contract', rebate.contract_number), ('Description', initiative.description), ('Rebate type', rebate.rebate_type), ('Payment date', rebate.rebate_check_date), ('Payment method', rebate.rebate_payment_type), ('Transaction number', rebate.check_number)] %}
+            <dt class="col-sm-4">{{ label }}</dt><dd class="col-sm-8" style="white-space: pre-wrap">{{ value or 'Not recorded' }}</dd>
+            {% endfor %}
+            <dt class="col-sm-4">Rebate amount</dt><dd class="col-sm-8">{{ '${:,.2f}'.format(rebate.rebate_amount) if rebate.rebate_amount is not none else 'Not recorded' }}</dd>
+        </dl>
+        <p class="text-muted">The amount above is the full linked rebate amount; it may cover multiple prerebate periods.</p>
+        <a class="btn btn-outline-primary" href="{{ url_for('main.rebate_form', id=initiative.id) }}">Go to rebate page for changes</a>
+    </div></div>
+    {% else %}
+    <div class="alert alert-warning">No active rebate is linked to this recorded receipt.</div>
+    <a class="btn btn-outline-primary" href="{{ url_for('pre_rebates.registration', id=record.id) }}">Link an existing rebate</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('main.dashboard') }}">Go to rebate dashboard</a>
+    {% endfor %}
+</div>
+{% endblock %}

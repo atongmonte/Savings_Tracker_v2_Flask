@@ -62,6 +62,8 @@ def create_app(config_name='default'):
     # Register main routes (for serving HTML pages)
     from app.views import main_bp
     app.register_blueprint(main_bp)
+    from app.pre_rebates import pre_rebates_bp
+    app.register_blueprint(pre_rebates_bp)
     
     # Error handlers
     @app.errorhandler(404)

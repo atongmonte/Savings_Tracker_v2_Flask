@@ -15,6 +15,7 @@ window.fmtNum = function(n) {
 
 (function () {
     function applyFormatter(input) {
+        if (input.dataset.numberFormat === 'integer') return;
         const isReadonly = input.hasAttribute('readonly');
         // Switch from number to text so we can show formatted value
         input.setAttribute('inputmode', 'decimal');

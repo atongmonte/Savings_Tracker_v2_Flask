@@ -187,7 +187,7 @@ function debounceAsync(callback, waitMs) {
 
 const AUTOCOMPLETE_MAX_ITEMS = 8;
 
-function createCustomAutocomplete(input) {
+function createCustomAutocomplete(input, { multiple = false, wildcard = false } = {}) {
     input.removeAttribute('list');
     input.setAttribute('autocomplete', 'off');
 
@@ -260,7 +260,15 @@ function createCustomAutocomplete(input) {
             });
             li.addEventListener('mousedown', e => {
                 e.preventDefault();
-                input.value = value;
+                if (multiple) {
+                    const selected = input.value.split(';').slice(0, -1).map(v => v.trim()).filter(Boolean);
+                    if (!selected.some(v => v.toLowerCase() === value.toLowerCase())) selected.push(value);
+                    const next = selected.join('; ') + '; ';
+                    if (input.maxLength > 0 && next.length > input.maxLength) return;
+                    input.value = next;
+                } else {
+                    input.value = value;
+                }
                 input.dispatchEvent(new Event('input', { bubbles: true }));
                 input.dispatchEvent(new Event('change', { bubbles: true }));
                 hideDropdown();
@@ -277,11 +285,23 @@ function createCustomAutocomplete(input) {
     }
 
     function filterAndShow() {
-        const query = (input.value || '').trim().toLowerCase();
+        const parts = (input.value || '').split(';');
+        const selected = multiple ? parts.slice(0, -1).map(v => v.trim().toLowerCase()) : [];
+        const query = (multiple ? parts[parts.length - 1] : input.value || '').trim().toLowerCase();
+        const matches = value => {
+            if (!wildcard) return value.includes(query);
+            let position = 0;
+            return query.split('*').every(piece => {
+                const found = value.indexOf(piece, position);
+                if (found < 0) return false;
+                position = found + piece.length;
+                return true;
+            });
+        };
         const filtered = query
-            ? allOptions.filter(v => v.toLowerCase().includes(query))
+            ? allOptions.filter(v => matches(v.toLowerCase()))
             : allOptions;
-        showDropdown(filtered);
+        showDropdown(filtered.filter(v => !selected.includes(v.toLowerCase())));
     }
 
     input.addEventListener('input', filterAndShow);

@@ -565,7 +565,34 @@ def rebate_form():
     if _is_read_only_user(g.current_user):
         flash('Read-only users cannot access detailed forms. Use the Request Access button to request access.', 'warning')
         return redirect(url_for('main.dashboard'))
-    return render_template('rebate_form.html', current_user=_get_template_current_user_name())
+    source_line = None
+    prefill = {}
+    linked_prerebates = []
+    record_receipt = request.args.get('record_receipt') == '1'
+    if record_receipt and not request.args.get('pre_rebate_line_id'):
+        abort(400)
+    if request.args.get('pre_rebate_line_id'):
+        if request.args.get('id'):
+            abort(400)
+        from app.utils.pre_rebate_links import accessible_line, rebate_prefill
+        source_line = accessible_line(request.args['pre_rebate_line_id'], g.current_user)
+        if record_receipt and source_line.calculated_fields()['rebate_status'] not in ('Awaiting Receipt', 'Overdue'):
+            flash('This period is no longer awaiting receipt or overdue. Review its receipt details.', 'warning')
+            return redirect(url_for('pre_rebates.receipt', identifier=source_line.id))
+        prefill = rebate_prefill(source_line)
+        session.setdefault('pre_rebate_csrf', secrets.token_urlsafe(32))
+    elif request.args.get('id', type=int) and g.current_user.has_permission('create'):
+        from app.models import PreRebate, PreRebateRebateLink
+        links = PreRebateRebateLink.query.join(Rebate).join(PreRebate).filter(
+            Rebate.initiative_id == request.args.get('id', type=int))
+        if not g.current_user.has_permission('edit_all'):
+            links = links.filter(PreRebate.created_by_id == g.current_user.id)
+        linked_prerebates = links.all()
+    return render_template('rebate_form.html', current_user=_get_template_current_user_name(),
+                           source_line=source_line, prefill=prefill,
+                           linked_prerebates=linked_prerebates,
+                           record_receipt=record_receipt,
+                           pre_rebate_csrf=session.get('pre_rebate_csrf', ''))
 
 
 @main_bp.route('/rebate/extraction')

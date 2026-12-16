@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% block title %}Pre-Rebate Dashboard - Savings Tracker{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/prerebate_modal.css') }}">
+<style>
+    .pre-rebate-dashboard, .pre-rebate-dashboard .card { min-width: 0; max-width: 100%; }
+    .pre-rebate-dashboard .rebate-table { width: 100%; max-width: 100%; table-layout: fixed; font-size: .8rem; }
+    .pre-rebate-dashboard .rebate-table th,
+    .pre-rebate-dashboard .rebate-table td {
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .5rem .35rem;
+    }
+    .pre-rebate-dashboard .rebate-table td a { display: block; overflow: hidden; text-overflow: ellipsis; }
+    .pre-rebate-dashboard .rebate-table .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+    .pre-rebate-dashboard .rebate-headers > colgroup > .expand-column { width: 36px; }
+    .pre-rebate-dashboard .rebate-headers > colgroup > .vendor-column { width: 12%; }
+    .pre-rebate-dashboard .rebate-headers > colgroup > .rebate-name-column { width: 16%; }
+    .pre-rebate-dashboard .rebate-table > thead > tr > th {
+        height: 3.5rem; white-space: normal !important; vertical-align: middle;
+        line-height: 1.2; overflow-wrap: anywhere;
+    }
+    .pre-rebate-dashboard .period-toggle { padding: .1rem .4rem; }
+    .pre-rebate-dashboard .rebate-table .pre-rebate-line-details > td { white-space: normal; padding: .5rem; }
+    .pre-rebate-dashboard .rebate-table .empty-message { white-space: normal; }
+    .pre-rebate-dashboard .rebate-table td.receipt-action { white-space: normal; }
+    .pre-rebate-dashboard .receipt-action a { white-space: normal; font-size: .75rem; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="container-fluid pre-rebate-dashboard">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div><h2 class="mb-1">Pre-Rebate Dashboard</h2></div>
+        <a class="btn btn-primary" href="{{ url_for('pre_rebates.registration') }}"><i class="fas fa-plus me-2"></i>New Registration</a>
+    </div>
+    <div class="row g-3 mb-4">
+        {% for label, value in [('Rebate Headers', totals.count), ('Projected Value', '${:,.2f}'.format(totals.projected)), ('Value Received', '${:,.2f}'.format(totals.received)), ('Overdue Periods', totals.overdue)] %}
+        <div class="col-sm-6 col-xl-3"><div class="card h-100"><div class="card-body"><div class="text-muted">{{ label }}</div><div class="fs-3 fw-bold">{{ value }}</div></div></div></div>
+        {% endfor %}
+    </div>
+    <div class="card mb-4"><div class="card-body">
+        <form method="get" action="{{ url_for('pre_rebates.dashboard') }}" class="row g-3 align-items-end">
+            <div class="col-lg-4"><label class="form-label" for="search">Search</label><input id="search" name="search" class="form-control" value="{{ filters.search }}" placeholder="ID, vendor, rebate, contract, or manager"></div>
+            {% for name, label, choices in [('category', 'Category', categories), ('schedule', 'Schedule', schedules), ('status', 'Rebate Status', statuses), ('qualification', 'Qualification Decision', ['Qualified', 'Did Not Qualify'])] %}
+            <div class="col-sm-6 col-lg-2"><label class="form-label" for="{{ name }}">{{ label }}</label><select class="form-select" id="{{ name }}" name="{{ name }}"><option value="">All</option>{% for choice in choices %}<option value="{{ choice }}" {% if filters[name] == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}</select></div>
+            {% endfor %}
+            <div class="col-12 d-flex gap-2"><button class="btn btn-primary" type="submit">Apply Filters</button><a class="btn btn-outline-secondary" href="{{ url_for('pre_rebates.dashboard') }}">Reset</a></div>
+        </form>
+    </div></div>
+    <div class="card">
+        <div role="region" aria-label="Pre-rebate registrations">
+            <table class="table table-hover align-middle mb-0 rebate-table rebate-headers">
+                <colgroup><col class="expand-column"><col class="vendor-column"><col class="rebate-name-column"><col span="8"></colgroup>
+                <thead><tr><th scope="col"><span class="visually-hidden">Expand tracking periods</span></th>{% for label in ['Vendor', 'Rebate Name', 'Contract ID', 'Category Manager', 'Category', 'Schedule', 'Contract Start', 'Contract End', 'Projected Value', 'Value Received'] %}<th scope="col" title="{{ label }}">{{ label }}</th>{% endfor %}</tr></thead>
+                <tbody>{% for group in groups %}
+                    <tr class="pre-rebate-header-row">
+                        <td><button type="button" class="btn btn-sm btn-outline-primary period-toggle" aria-expanded="false" aria-controls="header-lines-{{ group.header.header_id }}" aria-label="Expand tracking periods for {{ group.header.vendor }} {{ group.header.rebate_name }}"><span aria-hidden="true">+</span></button></td>
+                        {% for field in ['vendor', 'rebate_name', 'contract_id'] %}<td title="{{ group.shared_full[field] }}">{{ group.shared[field] if group.shared[field] is not none else '—' }}</td>{% endfor %}
+                        {% for field in ['category_manager', 'category', 'schedule', 'contract_start_date', 'contract_end_date'] %}<td title="{{ group.shared_full[field] }}">{{ group.shared[field] if group.shared[field] is not none else '—' }}</td>{% endfor %}
+                        <td class="text-end">{{ '${:,.2f}'.format(group.projected) }}</td><td class="text-end">{{ '${:,.2f}'.format(group.received) }}</td>
+                    </tr>
+                    <tr id="header-lines-{{ group.header.header_id }}" class="pre-rebate-line-details" hidden>
+                        <td colspan="11" class="bg-light">
+                            <div role="region" aria-label="Tracking periods for {{ group.header.vendor }} {{ group.header.rebate_name }}">
+                            <table class="table table-sm table-bordered bg-white align-middle mb-0 rebate-table">
+                                <caption class="visually-hidden">Tracking periods sorted by start date, earliest first; missing dates last.</caption>
+                                <thead><tr>{% for label in ['Line ID', 'Tracking Start', 'Tracking End', 'Lead Time', 'Rebate Status', 'Qualification Decision', 'Projected Receipt', 'Projected Value', 'Receipt Date', 'Value Received', 'Days to Period End', 'Days to Receipt', 'Rebate Notes', 'Receipt Action'] %}<th scope="col" class="text-nowrap">{{ label }}</th>{% endfor %}</tr></thead>
+                                <tbody>{% for record, calc in group.lines %}<tr id="period-row-{{ group.header.header_id }}-{{ loop.index }}" {% if record.id in group.hidden_upcoming_ids %}data-other-upcoming hidden{% endif %}>
+                        <td class="text-nowrap"><a href="{{ url_for('pre_rebates.registration', id=record.id) }}">{{ record.id }}</a></td>
+                        <td class="text-nowrap">{{ record.tracking_period_start_date or '—' }}</td><td class="text-nowrap">{{ record.tracking_period_end_date or '—' }}</td><td>{{ record.lead_time if record.lead_time is not none else '—' }}</td>
+                        <td><span class="badge {{ 'bg-danger' if calc.rebate_status == 'Overdue' else 'bg-success' if calc.rebate_status == 'Received' else 'bg-secondary' }}">{{ calc.rebate_status }}</span></td>
+                        <td>{{ record.qualification_decision or '—' }}</td><td class="text-nowrap">{{ record.projected_date_of_rebate_receipt or '—' }}</td>
+                        <td class="text-end">{{ '${:,.2f}'.format(record.rebate_value_projection) if record.rebate_value_projection is not none else '—' }}</td>
+                        <td class="text-nowrap">{{ record.date_of_rebate_receipt or '—' }}</td>
+                        <td class="text-end">{{ '${:,.2f}'.format(record.rebate_value_received) if record.rebate_value_received is not none else '—' }}</td>
+                        <td class="text-end">{{ calc.days_to_calculation_period_end if calc.days_to_calculation_period_end is not none else '—' }}</td>
+                        <td class="text-end">{{ calc.days_to_rebate_receipt if calc.days_to_rebate_receipt is not none else '—' }}</td>
+                        <td>{{ record.notes_about_the_rebate or '—' }}</td>
+                        <td class="receipt-action">
+                            {% if record.id in linked_line_ids %}
+                            <a class="btn btn-sm btn-outline-secondary prerebate-modal-action" data-mode="view" data-modal-url="{{ url_for('pre_rebates.rebate_modal', identifier=record.id) }}" href="{{ url_for('pre_rebates.receipt', identifier=record.id) }}">View rebate (read-only)</a>
+                            {% else %}
+                            <a class="btn btn-sm btn-outline-primary prerebate-modal-action" data-mode="choose" data-modal-url="{{ url_for('pre_rebates.rebate_modal', identifier=record.id) }}" href="{{ url_for('pre_rebates.registration', id=record.id) }}">Link or create rebate</a>
+                            {% endif %}
+                        </td>
+                                </tr>{% endfor %}</tbody>
+                            </table>
+                            {% if group.hidden_upcoming_ids %}
+                            <button type="button" class="btn btn-sm btn-outline-secondary mt-2 upcoming-toggle" aria-expanded="false"
+                                    data-count="{{ group.hidden_upcoming_ids|length }}"
+                                    aria-controls="{% for record, calc in group.lines %}{% if record.id in group.hidden_upcoming_ids %}period-row-{{ group.header.header_id }}-{{ loop.index }} {% endif %}{% endfor %}">Show future rebate periods ({{ group.hidden_upcoming_ids|length }})</button>
+                            {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% else %}<tr><td colspan="11" class="text-center text-muted py-5 empty-message">No pre-rebate registrations match these filters.</td></tr>{% endfor %}</tbody>
+            </table>
+        </div>
+        <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>Page {{ page }} of {{ page_count }} · Up to 50 headers per page</span>
+            <nav aria-label="Pre-rebate pages" class="d-flex gap-2">
+                {% if page > 1 %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('pre_rebates.dashboard', page=page-1, **filters) }}">Previous</a>{% endif %}
+                {% if page < page_count %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('pre_rebates.dashboard', page=page+1, **filters) }}">Next</a>{% endif %}
+            </nav>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+{% with prerebate_modal=true %}{% include 'components/initiative_modal.html' %}{% endwith %}
+<script src="{{ url_for('static', filename='js/contract_categories.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pre_rebate_dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pre_rebate_modal.js') }}"></script>
+{% endblock %}

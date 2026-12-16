@@ -253,6 +253,8 @@ function renderTableRows(rows) {
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
+    // Other dashboards reuse the detail modal without loading this page's table.
+    if (!document.getElementById('initiativesTableBody')) return;
     // Load current user permissions before first table render.
     fetch('/api/auth/current-user')
         .then(r => r.json())

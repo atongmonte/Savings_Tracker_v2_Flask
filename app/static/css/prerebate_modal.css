@@ -1,0 +1,22 @@
+/* Same read-only field presentation as the initiative dashboard. */
+#actionModal .form-control:disabled,
+#actionModal .form-control[readonly],
+#actionModal .form-select:disabled,
+#actionModal textarea:disabled,
+#actionModal textarea[readonly] {
+    background-color: #FAFBFC !important;
+    opacity: 1;
+    color: #1A2535;
+}
+/* Prerebate viewers cannot edit, approve, or reject an existing rebate here. */
+#actionModal[data-prerebate-modal] #modalSaveBtn,
+#actionModal[data-prerebate-modal] #modalApproveBtn,
+#actionModal[data-prerebate-modal] #modalRejectBtn,
+#actionModal[data-prerebate-modal] #modalRevertBtn,
+#actionModal[data-prerebate-modal] #modalRevokeBtn,
+#actionModal[data-prerebate-modal] #modalUnapproveBtn,
+#actionModal[data-prerebate-modal] #mf_goBackBtn,
+#actionModal[data-prerebate-modal] #mf_confirmSaveBtn,
+#actionModal[data-prerebate-modal] #mf_audit_section {
+    display: none !important;
+}

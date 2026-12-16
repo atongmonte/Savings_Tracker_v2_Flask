@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+{% block title %}Pre-Rebate Registration - Savings Tracker{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/forms.css') }}">
+<style>
+    .tracking-period-table th { vertical-align: middle; }
+    .tracking-period-table td { min-width: 165px; }
+    .tracking-period-table td:nth-child(2) { min-width: 240px; }
+    .tracking-period-table td:last-child { min-width: 260px; }
+    .tracking-period-table textarea { resize: none; }
+    .tracking-period-table input, .tracking-period-table textarea { margin: 0; }
+    .category-manager-picker, .category-manager-labels { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+    .category-manager-picker:focus-within { border-color: #86b7fe; box-shadow: 0 0 0 .2rem rgba(13,110,253,.15); }
+    .category-manager-label { display: inline-flex; align-items: center; gap: .35rem; background: #e0edff; color: #17447b; border-radius: .3rem; padding: .15rem .45rem; max-width: 100%; }
+    .category-manager-label > span { overflow-wrap: anywhere; min-width: 0; }
+    .category-manager-label button { border: 0; background: transparent; color: inherit; font-size: 1.1rem; padding: 0 .15rem; line-height: 1; }
+    .category-manager-search { flex: 1; width: 12rem; min-width: 8rem; max-width: 100%; border: 0; outline: 0; background: transparent; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="container"><div class="card">
+    <div class="card-header d-flex justify-content-between flex-wrap gap-2">
+        <span>Pre-Rebate Registration</span>
+        <a href="{{ url_for('pre_rebates.dashboard') }}" class="btn btn-sm btn-light">Back to Pre-Rebate Dashboard</a>
+    </div>
+    <div class="card-body">
+        <p class="text-muted">Select a contract and schedule to create one rebate registration per tracking period. IDs and projected receipt dates are calculated automatically.</p>
+        {% if errors %}<div class="alert alert-danger" role="alert"><strong>No registrations were saved.</strong><ul class="mb-0">{% for message in errors.values() %}<li>{{ message }}</li>{% endfor %}</ul></div>{% endif %}
+        {% if saved %}
+        <div class="alert alert-success">Registration {{ saved.id }} is saved.</div>
+        {% if saved_ids %}<p>Saved registrations: {% for identifier in saved_ids %}<a class="me-2" href="{{ url_for('pre_rebates.registration', id=identifier) }}">{{ identifier }}</a>{% endfor %}</p>{% endif %}
+        {% endif %}
+        <form id="preRebateForm" method="post" action="{{ url_for('pre_rebates.registration') }}"
+              data-lookup-url="{{ url_for('initiatives.get_prime_contract_lookup_options') }}"
+              data-preview-url="{{ url_for('pre_rebates.period_preview') }}" data-saved="{{ 'true' if saved else 'false' }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="row">
+                {% for name, label in [('contract_id', 'Contract ID'), ('vendor', 'Vendor'), ('rebate_name', 'Rebate Name'), ('category_manager', 'Category Manager'), ('category', 'Category'), ('schedule', 'Schedule'), ('contract_start_date', 'Contract Start Date'), ('contract_end_date', 'Contract End Date')] %}
+                {% set value = values.get(name) %}
+                <div class="col-md-6 mb-3">
+                    <label for="{{ name }}" class="form-label">{{ label }}{% if name != 'category_manager' %} *{% endif %}</label>
+                    {% if name in ('category', 'schedule', 'vendor') and not saved %}
+                    <select id="{{ name }}" name="{{ name }}" class="form-select" required>
+                        <option value="">{{ 'Select a contract first' if name == 'vendor' else 'Select...' }}</option>
+                        {% for option in (categories if name == 'category' else schedules if name == 'schedule' else ([value] if value else [])) %}
+                        <option value="{{ option }}" {% if option == value %}selected{% endif %}>{{ option }}</option>
+                        {% endfor %}
+                    </select>
+                    {% else %}
+                    <input id="{{ name }}" name="{{ name }}" class="form-control" value="{{ value if value is not none else '' }}"
+                           type="{{ 'date' if name.endswith('_date') else 'text' }}"
+                           {% if name in ('contract_start_date', 'contract_end_date') and not saved %}aria-describedby="contractDateError"{% endif %}
+                           {% if name in ('rebate_name', 'vendor', 'category_manager') %}maxlength="255"{% elif name == 'contract_id' %}maxlength="100"{% endif %}
+                           {% if name != 'category_manager' %}required{% endif %} {% if saved %}readonly{% endif %}>
+                    {% endif %}
+                    {% if name == 'category_manager' and not saved %}<div class="form-text" id="categoryManagerHelp">Type a name for suggestions; * matches any text. Select a name or press Enter to add it. Use × to remove a selected manager (255 characters maximum).</div>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% if not saved %}<p id="contractDateError" class="text-danger" role="alert" hidden>Contract start date must be earlier than the end date.</p>{% endif %}
+            <p id="lookupMessage" class="text-muted" role="status" aria-live="polite"></p>
+            <div class="mb-3"><label for="notes_about_the_contract" class="form-label">Notes about the contract</label>
+                <textarea class="form-control" id="notes_about_the_contract" name="notes_about_the_contract" rows="3" maxlength="10000" {% if saved %}readonly{% endif %}>{{ values.get('notes_about_the_contract') or '' }}</textarea>
+            </div>
+            <section class="form-section" aria-label="Tracking periods">
+                <h5 class="section-title">Tracking periods</h5>
+                {% if not saved %}
+                <p class="text-muted">Changing Lead Time, Qualification Decision, or Rebate Value Projection in the header automatically updates empty rows and rows matching its previous value. Different values entered in individual rows are kept. Amounts apply to each period individually. Scroll horizontally to see all fields.</p>
+                <button type="button" id="generatePeriods" class="btn btn-outline-primary mb-3">Generate tracking periods</button>
+                {% endif %}
+                <p id="periodMessage" role="status" aria-live="polite"></p>
+                <input type="hidden" id="period_count" name="period_count" value="0">
+                <div id="trackingPeriods" class="table-responsive" role="region" aria-label="Tracking period entries" tabindex="0"></div>
+            </section>
+            {% if saved %}
+            <div class="row mb-3">{% for name, label in [('rebate_status', 'Rebate Status'), ('days_to_calculation_period_end', 'Days to Calculation Period End'), ('days_to_rebate_receipt', 'Days to Rebate Receipt')] %}
+                <div class="col-md-4"><label class="form-label" for="{{ name }}">{{ label }}</label><input id="{{ name }}" class="form-control" readonly value="{{ calculated[name] if calculated[name] is not none else 'Not available' }}"></div>
+            {% endfor %}</div>
+            <a href="{{ url_for('pre_rebates.registration') }}" class="btn btn-primary">Register another pre-rebate</a>
+            {% else %}<button type="submit" id="saveRegistration" class="btn btn-primary" disabled>Save all tracking periods</button>{% endif %}
+        </form>
+        {% if saved %}
+        <section class="mt-4 border-top pt-3" aria-label="Linked rebates">
+            <h5>Linked rebates</h5>
+            <p>Connect this tracking period to an existing Savings Tracker rebate, or start a new rebate from its details.</p>
+            {% if rebate_links %}
+            <ul>{% for link in rebate_links %}
+                <li><a href="{{ url_for('main.rebate_form', id=link.rebate.initiative_id) }}">{{ link.rebate.initiative_id }}</a>
+                    — {{ {'manual': 'Linked manually', 'app_create': 'Created from prerebate', 'workbook': 'Workbook import'}[link.match_source] }}
+                    {% if link.notes %} — {{ link.notes }}{% endif %}</li>
+            {% endfor %}</ul>
+            {% else %}<p class="text-muted">No rebates linked yet.</p>{% endif %}
+            <form method="post" action="{{ url_for('pre_rebates.link_rebate', identifier=saved.id) }}" class="mb-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label for="linkedInitiativeId" class="form-label">Existing rebates on the same contract</label>
+                <select id="linkedInitiativeId" name="initiative_id" class="form-select mb-2" required {% if not matching_rebates %}disabled{% endif %}>
+                    <option value="">Select an existing rebate</option>
+                    {% for rebate in matching_rebates %}<option value="{{ rebate.id }}">{{ rebate.label }}</option>{% endfor %}
+                </select>
+                {% if not matching_rebates %}<p class="text-muted">No existing rebates are available to link for this contract. Create a new rebate initiative.</p>{% endif %}
+                <label for="linkNotes" class="form-label">Link notes (optional)</label>
+                <input id="linkNotes" name="notes" class="form-control mb-2" maxlength="2000">
+                <button class="btn btn-outline-primary" type="submit" {% if not matching_rebates %}disabled{% endif %}>Link existing rebate</button>
+            </form>
+            <a class="btn btn-primary" href="{{ url_for('main.rebate_form', pre_rebate_line_id=saved.id) }}">Create rebate from this prerebate</a>
+        </section>
+        {% endif %}
+    </div>
+</div></div>
+<script id="initialPeriods" type="application/json">{{ periods|tojson }}</script>
+<script id="categoryManagerOptions" type="application/json">{{ category_manager_options|default([])|tojson }}</script>
+{% endblock %}
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/contract_categories.js') }}"></script>
+<script src="{{ url_for('static', filename='js/category_manager_picker.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pre_rebate_registration.js') }}"></script>
+{% endblock %}

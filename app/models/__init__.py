@@ -6,6 +6,7 @@ from app.models.initiative import Initiative
 from app.models.facility_allocation import FacilityAllocation, Facility
 from app.models.cost_savings import CostSavings
 from app.models.rebate import Rebate
+from app.models.pre_rebate import PreRebate, PreRebateHeader, PreRebateLine, PreRebateRebateLink
 from app.models.cost_avoidance import CostAvoidance
 from app.models.file_tracking import FileTracking
 from app.models.audit import AuditLog
@@ -19,6 +20,10 @@ __all__ = [
     'Facility',
     'CostSavings',
     'Rebate',
+    'PreRebate',
+    'PreRebateHeader',
+    'PreRebateLine',
+    'PreRebateRebateLink',
     'CostAvoidance',
     'FileTracking',
     'AuditLog',

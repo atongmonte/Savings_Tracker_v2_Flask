@@ -1,0 +1,457 @@
+<!-- Initiative View/Edit Modal -->
+<div class="modal fade" id="actionModal" tabindex="-1" {% if prerebate_modal %}data-prerebate-modal="true"{% endif %}>
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">Initiative Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="modalAlertContainer"></div>
+                {% if prerebate_modal %}
+                <div id="prerebateModalNotice" class="alert alert-info"></div>
+                <div id="prerebateLinkChoices" class="d-none">
+                    <form id="prerebateLinkForm" method="post" class="mb-3">
+                        <input type="hidden" name="csrf_token">
+                        <label for="prerebateExistingId" class="form-label">Existing rebates on the same contract</label>
+                        <select id="prerebateExistingId" class="form-select mb-2" name="initiative_id" required></select>
+                        <p id="prerebateNoMatches" class="text-muted d-none">No existing rebates are available to link for this contract. Create a new rebate initiative.</p>
+                        <button class="btn btn-outline-primary" type="submit">Link to existing rebate</button>
+                    </form>
+                    <a id="prerebateCreateLink" class="btn btn-primary">Create new rebate</a>
+                </div>
+                <div id="prerebateRebateSelectorGroup" class="mb-3 d-none">
+                    <label for="prerebateRebateSelector" class="form-label">Linked rebate</label>
+                    <select id="prerebateRebateSelector" class="form-select"></select>
+                </div>
+                {% endif %}
+
+                <!-- Change Summary Confirmation View (shown instead of form before saving) -->
+                <div id="mf_confirmView" class="d-none">
+                    <div class="d-flex align-items-center mb-3">
+                        <i class="fas fa-clipboard-check text-primary fs-4 me-2"></i>
+                        <div>
+                            <h6 class="mb-0 fw-bold">Review Your Changes</h6>
+                            <small class="text-muted">Please confirm the changes below before they are saved.</small>
+                        </div>
+                    </div>
+                    <div id="confirmChangesBody"></div>
+                </div>
+
+                <form id="modalForm" novalidate>
+                    <!-- Common Info -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Type</label>
+                            <input type="text" class="form-control modal-field" id="mf_initiative_type" readonly>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Status</label>
+                            <input type="text" class="form-control modal-field" id="mf_status" readonly>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Created By</label>
+                            <input type="text" class="form-control" id="mf_created_by" readonly>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Description <span class="text-danger">*</span></label>
+                        <textarea class="form-control modal-field" id="mf_description" rows="3"></textarea>
+                    </div>
+
+                    <!-- Contract Info -->
+                    <fieldset class="border rounded p-3 mb-3">
+                        <legend class="float-none w-auto px-2 fs-6 fw-bold text-primary">Contract Information</legend>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Contract Category <span class="text-danger">*</span></label>
+                                <select class="form-select modal-field" id="mf_contract_category" disabled>
+                                    <option value="">Loading contract categories...</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4" id="mf_wave_category_group">
+                                <label class="form-label">Wave Category <span class="text-danger">*</span></label>
+                                <select class="form-select modal-field" id="mf_wave_category" disabled>
+                                    <option value="">Loading wave categories...</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Contract ID <span class="form-required">*</span></label>
+                                <input type="text" class="form-control modal-field" id="mf_contract_number" required
+                                    list="mf_contract_number_options">
+                                <datalist id="mf_contract_number_options"></datalist>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Contract Source <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control modal-field" id="mf_contract_source" readonly>
+                                <div class="mt-2 d-flex gap-3 modal-radio-group" id="mf_contract_source_radios">
+                                    <div class="form-check">
+                                        <input class="form-check-input modal-field" type="radio"
+                                            name="mf_contract_source_r" value="GPO" id="mf_cs_gpo">
+                                        <label class="form-check-label" for="mf_cs_gpo">GPO</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input modal-field" type="radio"
+                                            name="mf_contract_source_r" value="Local" id="mf_cs_local">
+                                        <label class="form-check-label" for="mf_cs_local">Local</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Vendor Name <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control modal-field" id="mf_vendor_name"
+                                    list="mf_vendor_name_options">
+                                <datalist id="mf_vendor_name_options"></datalist>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Wave Initiative ID (if applicable)</label>
+                                <input type="text" class="form-control modal-field" id="mf_wave_id">
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Cost Savings Fields -->
+                    <fieldset class="border rounded p-3 mb-3 d-none" id="mf_section_savings">
+                        <legend class="float-none w-auto px-2 fs-6 fw-bold text-success">Cost Savings Details</legend>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Savings Type <span class="text-danger">*</span></label>
+                                <div class="modal-radio-group" id="mf_savings_type_radios">
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_savings_type" value="Standardization/Conversion"><label
+                                            class="form-check-label">Standardization/Conversion</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_savings_type" value="Negotiated Price Reduction"><label
+                                            class="form-check-label">Negotiated Price Reduction</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_savings_type" value="Demand/Utilization Reduction"><label
+                                            class="form-check-label">Demand/Utilization Reduction</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_savings_type" value="One-time Saving (non-rebate)"><label
+                                            class="form-check-label">One-time Saving</label></div>
+                                </div>
+                            </div>
+                            <!-- Detail fields — hidden for Demand/Utilization Reduction -->
+                            <div id="mf_savings_details" class="col-12">
+                                <!-- GPO Tier -->
+                                <div class="row g-3">
+                                    <div class="col-md-12">
+                                        <label class="form-label">GPO Tier</label>
+                                        <input type="text" class="form-control modal-field" id="mf_gpo_tier_cs">
+                                    </div>
+                                </div>
+                                <!-- Dates -->
+                                <div class="row g-3 mt-1">
+                                    <div class="col-md-6">
+                                        <label class="form-label">Start Date <span class="text-danger">*</span></label>
+                                        <input type="date" class="form-control modal-field" id="mf_start_date">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label">End Date <span class="text-danger">*</span></label>
+                                        <input type="date" class="form-control modal-field" id="mf_end_date">
+                                    </div>
+                                </div>
+                                <!-- Spend Details -->
+                                <div class="row g-3 mt-1">
+                                    <div class="col-md-3">
+                                        <label class="form-label">Baseline Spend <span
+                                                class="text-danger">*</span></label>
+                                        <div class="input-group"><span class="input-group-text">$</span><input
+                                                type="number" step="0.01" class="form-control modal-field"
+                                                id="mf_baseline_spend"></div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Expected Spend <span
+                                                class="text-danger">*</span></label>
+                                        <div class="input-group"><span class="input-group-text">$</span><input
+                                                type="number" step="0.01" class="form-control modal-field"
+                                                id="mf_expected_spend"></div>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Annual Savings <span class="text-danger">*</span></label>
+                                        <div class="input-group"><span class="input-group-text">$</span><input
+                                                type="number" step="0.01" class="form-control" id="mf_annual_savings"
+                                                readonly tabindex="-1"></div>
+                                        <small class="text-muted fst-italic d-block">(auto-calculated)</small>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Total Savings <span class="text-danger">*</span></label>
+                                        <div class="input-group"><span class="input-group-text">$</span><input
+                                                type="number" step="0.01" class="form-control" id="mf_total_savings"
+                                                readonly tabindex="-1"></div>
+                                        <small id="mf_total_savings_hint" class="text-muted d-block mt-1"></small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Cost Avoidance Fields -->
+                    <fieldset class="border rounded p-3 mb-3 d-none" id="mf_section_avoidance">
+                        <legend class="float-none w-auto px-2 fs-6 fw-bold text-warning">Cost Avoidance Details</legend>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Avoidance Type <span class="text-danger">*</span></label>
+                                <div class="modal-radio-group" id="mf_avoidance_type_radios">
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_avoidance_type" value="Capital"><label
+                                            class="form-check-label">Capital</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_avoidance_type" value="Service"><label
+                                            class="form-check-label">Service</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_avoidance_type" value="Value Analysis"><label
+                                            class="form-check-label">Value Analysis</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_avoidance_type" value="Price Parity"><label
+                                            class="form-check-label">Price Parity</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_avoidance_type" value="Negotiated Price Reduction"><label
+                                            class="form-check-label">Negotiated Price Reduction</label></div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Strata Project ID</label>
+                                <input type="text" class="form-control modal-field" id="mf_strata_project_id">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">PO Number <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control modal-field" id="mf_po_number">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">PO Date <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control modal-field" id="mf_po_date">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Avoidance Date <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control modal-field" id="mf_avoidance_date">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Original Quote <span class="text-danger">*</span></label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" class="form-control modal-field" id="mf_original_quote"></div>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">New Quote <span class="text-danger">*</span></label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" class="form-control modal-field" id="mf_new_quote"></div>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Avoidance Amount <span class="text-danger">*</span> <small
+                                        class="text-muted fst-italic">(auto-calculated)</small></label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" class="form-control" id="mf_avoidance_amount" readonly
+                                        tabindex="-1"></div>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Rebate Fields -->
+                    <fieldset class="border rounded p-3 mb-3 d-none" id="mf_section_rebate">
+                        <legend class="float-none w-auto px-2 fs-6 fw-bold text-info">Rebate Details</legend>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Rebate Type <span class="text-danger">*</span></label>
+                                <select class="form-select modal-field" id="mf_rebate_type">
+                                    <option value="">Please Select</option>
+                                    <option>Standard</option>
+                                    <option>Generic Drug</option>
+                                    <option>Specialty Drug</option>
+                                    <option>Volume</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">GPO Tier</label>
+                                <input type="text" class="form-control modal-field" id="mf_gpo_tier_rb">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Rebate Amount <span class="text-danger">*</span></label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" class="form-control modal-field" id="mf_rebate_amount"></div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Transaction Date <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control modal-field" id="mf_transaction_date">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Transaction Type <span class="text-danger">*</span></label>
+                                <div class="modal-radio-group" id="mf_transaction_type_radios">
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_transaction_type" value="Check"><label
+                                            class="form-check-label">Check</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_transaction_type" value="ACH"><label
+                                            class="form-check-label">ACH</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_transaction_type" value="Credit Memo"><label
+                                            class="form-check-label">Credit Memo</label></div>
+                                    <div class="form-check"><input class="form-check-input modal-field" type="radio"
+                                            name="mf_transaction_type" value="EFT"><label
+                                            class="form-check-label">EFT</label></div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Transaction Number <span class="text-danger">*</span></label>
+                                <textarea class="form-control modal-field" id="mf_transaction_number"
+                                    rows="2"></textarea>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Facility Allocations -->
+                    <fieldset class="border rounded p-3 mb-3" id="mf_section_alloc">
+                        <legend class="float-none w-auto px-2 fs-6 fw-bold text-primary">Facility Allocation</legend>
+                        <div class="row g-2">
+                            <div class="col-6 col-md-3"><label class="form-label">MMC</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_mmc" data-facility="MMC"></div>
+                            </div>
+                            <div class="col-6 col-md-3"><label class="form-label">BURKE</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_burke" data-facility="BURKE"></div>
+                            </div>
+                            <div class="col-6 col-md-3"><label class="form-label">AECOM</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_aecom" data-facility="AECOM"></div>
+                            </div>
+                            <div class="col-6 col-md-3"><label class="form-label">MOUNT VERNON</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_mmvo" data-facility="MMVO"></div>
+                            </div>
+                            <div class="col-6 col-md-3"><label class="form-label">NEW ROCHELLE</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_msso" data-facility="MSSO"></div>
+                            </div>
+                            <div class="col-6 col-md-3"><label class="form-label">NYACK</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_nyack" data-facility="NYACK"></div>
+                            </div>
+                            <div class="col-6 col-md-3"><label class="form-label">ST LUKE'S</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_slch" data-facility="SLCH"></div>
+                            </div>
+                            <div class="col-6 col-md-3"><label class="form-label">WPH</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_wph" data-facility="WPH"></div>
+                            </div>
+                            <div class="col-6 col-md-3"><label class="form-label">Garnet</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_garnet" data-facility="GARNET"></div>
+                            </div>
+                            <div class="col-6 col-md-3"><label class="form-label">St John's Riverside Health</label>
+                                <div class="input-group"><span class="input-group-text">$</span><input type="number"
+                                        step="0.01" min="0" class="form-control modal-field modal-alloc"
+                                        id="mf_alloc_sjrh" data-facility="SJRH"></div>
+                            </div>
+                        </div>
+                        <div class="mt-2 d-flex align-items-center flex-wrap gap-2">
+                            <span class="fw-semibold">Total Allocation: $<span id="mf_alloc_total">0.00</span></span>
+                            <span id="mf_alloc_remaining"></span>
+                        </div>
+                    </fieldset>
+
+                    <!-- Attachments -->
+                    <fieldset class="border rounded p-3 mb-3">
+                        <legend class="float-none w-auto px-2 fs-6 fw-bold">Attachments</legend>
+                        <div id="mf_file_list" class="mb-2"></div>
+                        <div id="mf_file_upload_area" class="d-none mt-2">
+                            <label class="form-label small text-muted mb-1">Add files <span class="fst-italic">(changes
+                                    applied when you click {{ 'Record rebate' if prerebate_modal else 'Save Changes' }})</span></label>
+                            <input type="file" id="mf_file_input" multiple class="form-control form-control-sm"
+                                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.gif,.zip">
+                            <small class="form-text text-muted">
+                                Accepted formats: PDF, Word, Excel, PowerPoint, Images, ZIP (Max 500MB total)
+                            </small>
+                        </div>
+                    </fieldset>
+
+                    <!-- Review Info (read-only always) -->
+                    <div id="mf_review_section" class="d-none">
+                        <hr>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Reviewed By</label>
+                                <input type="text" class="form-control" id="mf_reviewed_by" readonly>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Review Date</label>
+                                <input type="text" class="form-control" id="mf_review_date" readonly>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold">Review Comments</label>
+                                <textarea class="form-control" id="mf_review_comments" rows="2" readonly></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Audit History (reviewer/admin only, view mode) -->
+                    <div id="mf_audit_section" class="d-none mt-3">
+                        <hr class="mb-2">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <h6 class="fw-bold mb-0 text-secondary"><i class="fas fa-history me-1"></i> Audit History
+                            </h6>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="mf_audit_toggle_btn"
+                                onclick="toggleAuditLog()">
+                                <i class="fas fa-chevron-down"></i> Show
+                            </button>
+                        </div>
+                        <div id="mf_audit_log_container" class="d-none">
+                            <div id="mf_audit_log_body"><small class="text-muted">Loading...</small></div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                {% if prerebate_modal %}
+                <a id="prerebateChangeLink" class="btn btn-outline-primary d-none">Go to rebate page for changes</a>
+                <button type="button" id="prerebateRecordBtn" class="btn btn-primary d-none">Record rebate and submit for review</button>
+                {% endif %}
+                <!-- Approve / Reject — shown only when status is Pending Review and user has permission -->
+                <button type="button" class="btn btn-danger d-none" id="modalRejectBtn"
+                    onclick="rejectInitiative(window._modalInitiativeId)">
+                    <i class="fas fa-times-circle"></i> Reject
+                </button>
+                <button type="button" class="btn btn-success d-none" id="modalApproveBtn"
+                    onclick="approveInitiativeFromModal()">
+                    <i class="fas fa-check-circle"></i> Approve
+                </button>
+                <!-- Revert — shown only when status is Rejected and user has permission -->
+                <button type="button" class="btn btn-warning d-none" id="modalRevertBtn"
+                    onclick="revertInitiativeFromModal()">
+                    <i class="fas fa-undo"></i> Revert to Pending
+                </button>
+                <!-- Reopen / Revoke — shown only when status is Approved and user has permission -->
+                <button type="button" class="btn btn-outline-danger d-none" id="modalRevokeBtn"
+                    onclick="revokeApprovalFromModal()">
+                    <i class="fas fa-ban"></i> Revoke Approval
+                </button>
+                <button type="button" class="btn btn-outline-warning d-none" id="modalUnapproveBtn"
+                    onclick="unapproveInitiativeFromModal()">
+                    <i class="fas fa-undo-alt"></i> Reopen to Pending
+                </button>
+                <!-- shown only in edit (form) view -->
+                <button type="button" class="btn btn-primary d-none" id="modalSaveBtn" onclick="saveModalChanges()">
+                    <i class="fas fa-save"></i> Save Changes
+                </button>
+                <!-- shown only in confirm view -->
+                <button type="button" class="btn btn-secondary d-none" id="mf_goBackBtn" onclick="goBackToForm()">
+                    <i class="fas fa-arrow-left"></i> Go Back
+                </button>
+                <button type="button" class="btn btn-primary d-none" id="mf_confirmSaveBtn" onclick="confirmAndSave()">
+                    <i class="fas fa-check-circle"></i> Confirm &amp; Save
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
